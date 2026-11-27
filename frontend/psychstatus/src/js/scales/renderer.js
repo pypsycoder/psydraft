@@ -277,8 +277,11 @@
         }
 
         const metadata = element('div', 'scales-fields');
-        metadata.appendChild(field('Дата оценки', input('date', a.date, value => patch(current => { current.date = value; }))));
+        const date = input('date', a.date, value => patch(current => { current.date = value; }));
+        date.id = 'scales-date-' + activeId;
+        metadata.appendChild(field('Дата оценки', date));
         const period = input('text', a.period || def.period, value => patch(current => { current.period = value; }));
+        period.id = 'scales-period-' + activeId;
         if (!def.periodEditable && def.mode !== 'scores' && def.mode !== 'preparation') {
             period.readOnly = true;
             period.title = 'Временной интервал определяется выбранной официальной формой.';
@@ -287,6 +290,7 @@
         panel.appendChild(metadata);
         if (def.mode === 'basic-symptom-criteria') {
             const periodConfirmed = element('input'); periodConfirmed.type = 'checkbox';
+            periodConfirmed.id = 'scales-basic-period-confirmation';
             periodConfirmed.checked = (a.details || {}).basicSymptomPeriodConfirmed === true;
             periodConfirmed.addEventListener('change', () => patch(current => { current.details.basicSymptomPeriodConfirmed = periodConfirmed.checked; }));
             panel.appendChild(field(def.periodConfirmationLabel, periodConfirmed));
@@ -496,7 +500,10 @@
                 assessment.answers[item.id] = value;
             });
             refreshItems(current, definition(current));
-            if (def.mode === 'basic-symptom-criteria') renderBasicOperands(block, item, current, def);
+            if (def.mode === 'basic-symptom-criteria') {
+                renderBasicOperands(block, item, current, def);
+                refreshBasicValidation(current, def);
+            }
         });
         block.appendChild(select);
         const criteria = element('details', 'scales-criteria');
@@ -553,6 +560,7 @@
                     current[key] = control.value === '' ? null : control.value === 'true';
                 });
                 renderBasicOperands(block, item, current, def);
+                refreshBasicValidation(current, def);
             });
             container.appendChild(field(label, control));
         };
@@ -634,6 +642,64 @@
         grid.appendChild(cell);
     }
 
+    function refreshBasicValidation(a, def, result) {
+        if (def.mode !== 'basic-symptom-criteria') return;
+        panel.querySelectorAll('.scales-field-error').forEach(node => node.remove());
+        panel.querySelectorAll('[aria-invalid="true"]').forEach(control => {
+            control.removeAttribute('aria-invalid');
+            const describedBy = (control.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && !id.startsWith('scales-error-'));
+            if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
+            else control.removeAttribute('aria-describedby');
+        });
+        const oldSummary = panel.querySelector('#scales-error-summary');
+        if (oldSummary) oldSummary.remove();
+        const issues = (result || S.evaluate(a)).validationIssues || [];
+        const fields = {
+            frequency: 'частота', clinicallyConfirmed: 'клиническое подтверждение', onset12Months: 'давность первого появления',
+            periodConfirmation: 'Оценка частоты за последние три месяца', date: 'Дата оценки', period: 'Временной интервал'
+        };
+        const grouped = new Map();
+        issues.forEach(issue => {
+            const id = issue.field === 'frequency' ? 'scales-answer-' + activeId + '-' + issue.itemId :
+                issue.itemId ? 'scales-basic-' + issue.itemId + '-' + issue.field :
+                issue.field === 'periodConfirmation' ? 'scales-basic-period-confirmation' : 'scales-' + issue.field + '-' + activeId;
+            const control = document.getElementById(id);
+            if (!control || !panel.contains(control)) return;
+            if (!grouped.has(id)) grouped.set(id, { control, issue, messages: [] });
+            grouped.get(id).messages.push(issue.message);
+        });
+        if (!grouped.size) return;
+        const summary = element('div', 'scales-error-summary');
+        summary.id = 'scales-error-summary';
+        summary.appendChild(element('h5', '', 'Нужно заполнить или уточнить: ' + grouped.size));
+        const list = element('ul');
+        grouped.forEach(({ control, issue, messages }, id) => {
+            const hint = element('span', 'scales-field-error', messages.join(' '));
+            hint.id = 'scales-error-' + id;
+            control.setAttribute('aria-invalid', 'true');
+            const describedBy = control.getAttribute('aria-describedby');
+            control.setAttribute('aria-describedby', (describedBy ? describedBy + ' ' : '') + hint.id);
+            const parent = control.parentNode;
+            const next = Array.from(parent.children)[Array.from(parent.children).indexOf(control) + 1];
+            parent.insertBefore(hint, next || null);
+            const entry = element('li');
+            const link = element('a', '', (issue.itemId ? issue.itemId + ' — ' : '') + (fields[issue.field] || issue.field));
+            link.href = '#' + id;
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                const target = document.getElementById(id);
+                if (!target) return;
+                target.focus();
+                if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            });
+            entry.appendChild(link);
+            list.appendChild(entry);
+        });
+        summary.appendChild(list);
+        const target = panel.querySelector('#scales-results');
+        if (target) target.appendChild(summary);
+    }
+
     function refreshResults(a) {
         const target = panel.querySelector('#scales-results');
         if (!target) return;
@@ -699,7 +765,8 @@
             if (profile.children.length) target.appendChild(profile);
         }
         if (['cssrs', 'cssrs-full', 'basic-symptom-criteria'].includes(def.mode) && result.complete && typeof S.resultText === 'function') target.appendChild(element('p', 'scales-result-explanation', S.resultText(a, result)));
-        (result.warnings || []).forEach(warning => target.appendChild(element('p', 'scales-warning', typeof warning === 'string' ? warning : warning.message || warning.text || 'Требуется внимание врача.')));
+        const warnings = def.mode === 'basic-symptom-criteria' ? result.clinicalWarnings : result.warnings;
+        (warnings || []).forEach(warning => target.appendChild(element('p', 'scales-warning', typeof warning === 'string' ? warning : warning.message || warning.text || 'Требуется внимание врача.')));
         if (result.requiresReview) {
             target.appendChild(button('Подтвердить пересмотр ранее положительных ответов', () => {
                 S.confirmAction('Подтверждаете, что прежние положительные ответы повторно уточнены у пациента и пересмотрены? Изменения сохранятся в истории пересмотра.', () => {
@@ -713,6 +780,7 @@
         if (a.reportOverride) target.appendChild(element('p', 'scales-note', 'Сохранена ручная редакция текста результатов. После изменения ответов используется обновлённое рассчитанное описание. Независимый комментарий сохраняется.'));
         const snapshot = panel.querySelector('#scales-snapshot');
         if (snapshot) snapshot.disabled = !result.complete || def.mode === 'preparation';
+        refreshBasicValidation(a, def, result);
         refreshHistory(a);
     }
 

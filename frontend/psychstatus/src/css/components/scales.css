@@ -56,6 +56,14 @@
 .scales-result-cell dd { margin: 4px 0 0; font-weight: 650; font-size: 19px; }
 .scales-result-cell dd small { font-size: 12px; font-weight: 400; }
 .scales-warning { background: #fff0ed; color: #8a2920; border: 1px solid #e7aaa2; padding: 11px 13px; border-radius: 9px; margin: 9px 0; font-size: 14px; white-space: pre-wrap; }
+.scales-field-error { display: block; color: #8a2920; font-size: 13px; font-weight: 400; line-height: 1.5; margin: 6px 0; }
+.scales-module [aria-invalid="true"] { border-color: #bd6558; }
+.scales-error-summary { margin-top: 14px; font-size: 14px; }
+.scales-error-summary h5 { margin: 0 0 8px; font-size: 14px; }
+.scales-error-summary ul { margin: 0; padding-left: 22px; }
+.scales-error-summary li { margin: 4px 0; }
+.scales-error-summary a { color: #1764a8; text-decoration: underline; }
+.scales-error-summary a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .scales-result-explanation { font-size: 14px; white-space: pre-wrap; margin: 9px 0; }
 .scales-profile { display: grid; gap: 10px; margin: 14px 0; }
 .scales-profile label { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr; gap: 10px; align-items: center; font-size: 12px; font-weight: 500; }

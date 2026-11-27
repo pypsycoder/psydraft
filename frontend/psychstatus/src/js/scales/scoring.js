@@ -13,6 +13,8 @@
         if (def && def.mode === 'basic-symptom-criteria') {
             const criteria = S.evaluateBasicSymptomCriteria(assessment);
             const metadata = S.validate(assessment);
+            criteria.clinicalWarnings = criteria.warnings.slice();
+            criteria.validationIssues = metadata.validationIssues;
             criteria.complete = criteria.complete && metadata.complete;
             criteria.errors = Array.from(new Set([...(criteria.errors || []), ...metadata.errors]));
             const unassessed = criteria.errors.filter(error => /^Не оценён феномен /.test(error));

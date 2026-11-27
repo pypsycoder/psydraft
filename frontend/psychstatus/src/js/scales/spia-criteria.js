@@ -27,29 +27,33 @@
         const answers = assessment && assessment.answers || {};
         const details = assessment && assessment.details || {};
         const operands = details.basicSymptoms || {};
-        const errors = [], warnings = [], frequency = {}, historical = {};
+        const errors = [], validationIssues = [], warnings = [], frequency = {}, historical = {};
+        function issue(itemId, field, message) {
+            errors.push(message);
+            validationIssues.push({ itemId, field, message });
+        }
         const periodConfirmed = details.basicSymptomPeriodConfirmed === true;
         let answered = periodConfirmed ? 1 : 0, required = 1;
         let unresolved = false;
-        if (!periodConfirmed) errors.push('Подтвердите оценку частоты за последние три месяца.');
+        if (!periodConfirmed) issue(null, 'periodConfirmation', 'Подтвердите оценку частоты за последние три месяца.');
         for (const id of allIds) {
             const value = answers[id], item = operands[id] || {};
             required++;
             if (!validRating(value)) {
                 frequency[id] = null; historical[id] = null;
-                errors.push(value === null || value === undefined || value === '' ? 'Не оценён феномен ' + id + '.' : 'Недопустимый код частоты: ' + id + '.');
+                issue(id, 'frequency', value === null || value === undefined || value === '' ? 'Не оценён феномен ' + id + '.' : 'Недопустимый код частоты: ' + id + '.');
                 continue;
             }
             answered++;
             if (value === 8 || value === 9) {
                 frequency[id] = null; historical[id] = null; unresolved = true;
-                errors.push(id + ': уточните частоту или соответствие определению; код ' + value + ' не означает отсутствие симптома.');
+                issue(id, 'frequency', id + ': уточните частоту или соответствие определению; код ' + value + ' не означает отсутствие симптома.');
                 continue;
             }
             if (value < 3 || value === 7) { frequency[id] = false; historical[id] = false; continue; }
             required++;
             if (typeof item.clinicallyConfirmed === 'boolean') answered++;
-            else errors.push(id + ': требуется клиническое подтверждение феномена и проверка альтернативных объяснений.');
+            else issue(id, 'clinicallyConfirmed', id + ': требуется клиническое подтверждение феномена и проверка альтернативных объяснений.');
             frequency[id] = typeof item.clinicallyConfirmed === 'boolean' ? item.clinicallyConfirmed : null;
             if (!coperIds.has(id) || item.clinicallyConfirmed === false) { historical[id] = false; continue; }
             if (item.clinicallyConfirmed !== true) { historical[id] = null; continue; }
@@ -59,7 +63,7 @@
                 historical[id] = item.onset12Months;
             } else {
                 historical[id] = null;
-                errors.push(id + ': уточните, впервые ли этот феномен появился не менее 12 месяцев назад.');
+                issue(id, 'onset12Months', id + ': уточните, впервые ли этот феномен появился не менее 12 месяцев назад.');
             }
         }
         const cogdis = criterion(cogdisGroups.map(id => ({ id, value: frequency[id] })), 2, periodConfirmed);
@@ -69,7 +73,7 @@
         if (Object.values(answers).some(value => value === 7)) warnings.push('Постоянная черта (код 7) не учитывается как частотно-положительный базисный симптом.');
         return {
             complete, status: complete ? 'complete' : 'incomplete', answered, required,
-            errors, warnings, cogdis, coper, total: null, max: null, partialTotal: null,
+            errors, validationIssues, warnings, cogdis, coper, total: null, max: null, partialTotal: null,
             algorithmVersion: 'COGDIS/COPER — Schultze-Lutter & Schimmelmann 2014, Tables 1–2',
             fullInstrument: false
         };

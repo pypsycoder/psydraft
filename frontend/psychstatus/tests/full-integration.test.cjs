@@ -24,6 +24,97 @@ function positive(S) {
     ['frequency', 'duration', 'control', 'deterrents', 'reasons'].forEach(id => { a.answers['intensity_' + id] = 5; });
     return a;
 }
+
+function openCriteria(filled = false) {
+    const app = appWithStore();
+    if (filled) {
+        const a = app.S.store.get('spi-a');
+        Object.keys(a.answers).forEach(id => { a.answers[id] = 0; });
+        a.details.basicSymptomPeriodConfirmed = true;
+    }
+    const panel = app.document.createElement('div'); panel.id = 'scales-panel';
+    const tabs = app.document.createElement('div'); tabs.id = 'scales-tabs';
+    app.document.body.append(panel, tabs); app.S.init();
+    tabs.children.find(tab => tab.dataset.scale === 'spi-a').click();
+    return { ...app, panel };
+}
+
+test('SPI-A completeness hints sit beside their fields while the summary links focus the exact missing answers', () => {
+    const { S, document, panel } = openCriteria();
+    const links = () => panel.querySelector('#scales-error-summary').querySelectorAll('a');
+    assert.equal(links().length, 29);
+    assert.equal(panel.querySelector('#scales-results').querySelectorAll('.scales-warning').length, 0);
+    const frequency = document.getElementById('scales-answer-spi-a-B1');
+    assert.equal(frequency.getAttribute('aria-invalid'), 'true');
+    const hint = document.getElementById(frequency.getAttribute('aria-describedby'));
+    assert.equal(hint.parentNode, frequency.parentNode);
+    assert.match(hint.textContent, /Не оценён феномен B1/);
+    const dotted = document.getElementById('scales-answer-spi-a-O4.1');
+    let scrolled;
+    dotted.scrollIntoView = options => { scrolled = options; };
+    links().find(link => link.href === '#' + dotted.id).click();
+    assert.equal(document.activeElement, dotted);
+    assert.equal(scrolled.block, 'center');
+
+    const period = document.getElementById('scales-basic-period-confirmation');
+    assert.equal(period.getAttribute('aria-invalid'), 'true');
+    period.checked = true; period.dispatch('change');
+    assert.equal(period.getAttribute('aria-invalid'), null);
+    assert.equal(links().length, 28);
+    for (const code of [8, 9]) {
+        frequency.value = String(code); frequency.dispatch('change');
+        assert.match(document.getElementById(frequency.getAttribute('aria-describedby')).textContent, new RegExp('код ' + code));
+        assert.equal(panel.querySelector('#scales-results').querySelectorAll('.scales-warning').length, 0);
+    }
+    const date = document.getElementById('scales-date-spi-a');
+    date.value = ''; date.dispatch('input');
+    assert.ok(links().some(link => link.href === '#' + date.id));
+    assert.match(document.getElementById(date.getAttribute('aria-describedby')).textContent, /корректную дату/);
+    date.value = S.localDate(); date.dispatch('input');
+    assert.equal(date.getAttribute('aria-invalid'), null);
+
+    S.getDefinition('spi-a').items.forEach(item => {
+        const control = document.getElementById('scales-answer-spi-a-' + item.id);
+        control.value = '0'; control.dispatch('change');
+    });
+    assert.equal(S.evaluate(S.store.get('spi-a')).complete, true);
+    assert.equal(panel.querySelector('#scales-error-summary'), null);
+    assert.equal(panel.querySelectorAll('.scales-field-error').length, 0);
+});
+
+test('SPI-A conditional confirmation and onset hints follow revealed controls and retain clinical warnings separately', () => {
+    const { S, document, panel } = openCriteria(true);
+    const frequency = document.getElementById('scales-answer-spi-a-C2');
+    frequency.value = '3'; frequency.dispatch('change');
+    let clinical = document.getElementById('scales-basic-C2-clinicallyConfirmed');
+    assert.equal(clinical.getAttribute('aria-invalid'), 'true');
+    assert.match(document.getElementById(clinical.getAttribute('aria-describedby')).textContent, /клиническое подтверждение/);
+    assert.equal(document.getElementById('scales-basic-C2-onset12Months'), null);
+    panel.querySelector('#scales-error-summary').querySelector('a').click();
+    assert.equal(document.activeElement, clinical);
+    clinical.value = 'true'; clinical.dispatch('change');
+    clinical = document.getElementById('scales-basic-C2-clinicallyConfirmed');
+    assert.equal(clinical.getAttribute('aria-invalid'), null);
+    let onset = document.getElementById('scales-basic-C2-onset12Months');
+    assert.equal(onset.getAttribute('aria-invalid'), 'true');
+    assert.match(document.getElementById(onset.getAttribute('aria-describedby')).textContent, /12 месяцев/);
+    assert.equal(panel.querySelector('#scales-error-summary').querySelector('a').href, '#' + onset.id);
+    onset.value = 'true'; onset.dispatch('change');
+    assert.equal(panel.querySelector('#scales-error-summary'), null);
+    assert.equal(S.evaluate(S.store.get('spi-a')).coper.value, true);
+    const warnings = panel.querySelector('#scales-results').querySelectorAll('.scales-warning');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0].textContent, /Критериальные признаки/);
+    onset = document.getElementById('scales-basic-C2-onset12Months');
+    onset.value = ''; onset.dispatch('change');
+    assert.ok(panel.querySelector('#scales-error-summary'));
+    frequency.value = '0'; frequency.dispatch('change');
+    assert.equal(document.getElementById('scales-basic-C2-clinicallyConfirmed'), null);
+    assert.equal(document.getElementById('scales-basic-C2-onset12Months'), null);
+    assert.equal(panel.querySelector('#scales-error-summary'), null);
+    assert.equal(panel.querySelectorAll('.scales-field-error').length, 0);
+    assert.equal(S.evaluate(S.store.get('spi-a')).complete, true);
+});
 test('full definitions activate together and preserve numeric domain arithmetic and editable SOPS period', () => {
     const { S } = setup({ full: true });
     for (const id of ['sops', 'bnss', 'cdss']) {

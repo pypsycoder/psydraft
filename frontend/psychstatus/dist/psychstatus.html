@@ -1938,6 +1938,14 @@ button:active {
 .scales-result-cell dd { margin: 4px 0 0; font-weight: 650; font-size: 19px; }
 .scales-result-cell dd small { font-size: 12px; font-weight: 400; }
 .scales-warning { background: #fff0ed; color: #8a2920; border: 1px solid #e7aaa2; padding: 11px 13px; border-radius: 9px; margin: 9px 0; font-size: 14px; white-space: pre-wrap; }
+.scales-field-error { display: block; color: #8a2920; font-size: 13px; font-weight: 400; line-height: 1.5; margin: 6px 0; }
+.scales-module [aria-invalid="true"] { border-color: #bd6558; }
+.scales-error-summary { margin-top: 14px; font-size: 14px; }
+.scales-error-summary h5 { margin: 0 0 8px; font-size: 14px; }
+.scales-error-summary ul { margin: 0; padding-left: 22px; }
+.scales-error-summary li { margin: 4px 0; }
+.scales-error-summary a { color: #1764a8; text-decoration: underline; }
+.scales-error-summary a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .scales-result-explanation { font-size: 14px; white-space: pre-wrap; margin: 9px 0; }
 .scales-profile { display: grid; gap: 10px; margin: 14px 0; }
 .scales-profile label { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr; gap: 10px; align-items: center; font-size: 12px; font-weight: 500; }
@@ -11493,29 +11501,33 @@ function collectPrescriptionsText() {
         const answers = assessment && assessment.answers || {};
         const details = assessment && assessment.details || {};
         const operands = details.basicSymptoms || {};
-        const errors = [], warnings = [], frequency = {}, historical = {};
+        const errors = [], validationIssues = [], warnings = [], frequency = {}, historical = {};
+        function issue(itemId, field, message) {
+            errors.push(message);
+            validationIssues.push({ itemId, field, message });
+        }
         const periodConfirmed = details.basicSymptomPeriodConfirmed === true;
         let answered = periodConfirmed ? 1 : 0, required = 1;
         let unresolved = false;
-        if (!periodConfirmed) errors.push('Подтвердите оценку частоты за последние три месяца.');
+        if (!periodConfirmed) issue(null, 'periodConfirmation', 'Подтвердите оценку частоты за последние три месяца.');
         for (const id of allIds) {
             const value = answers[id], item = operands[id] || {};
             required++;
             if (!validRating(value)) {
                 frequency[id] = null; historical[id] = null;
-                errors.push(value === null || value === undefined || value === '' ? 'Не оценён феномен ' + id + '.' : 'Недопустимый код частоты: ' + id + '.');
+                issue(id, 'frequency', value === null || value === undefined || value === '' ? 'Не оценён феномен ' + id + '.' : 'Недопустимый код частоты: ' + id + '.');
                 continue;
             }
             answered++;
             if (value === 8 || value === 9) {
                 frequency[id] = null; historical[id] = null; unresolved = true;
-                errors.push(id + ': уточните частоту или соответствие определению; код ' + value + ' не означает отсутствие симптома.');
+                issue(id, 'frequency', id + ': уточните частоту или соответствие определению; код ' + value + ' не означает отсутствие симптома.');
                 continue;
             }
             if (value < 3 || value === 7) { frequency[id] = false; historical[id] = false; continue; }
             required++;
             if (typeof item.clinicallyConfirmed === 'boolean') answered++;
-            else errors.push(id + ': требуется клиническое подтверждение феномена и проверка альтернативных объяснений.');
+            else issue(id, 'clinicallyConfirmed', id + ': требуется клиническое подтверждение феномена и проверка альтернативных объяснений.');
             frequency[id] = typeof item.clinicallyConfirmed === 'boolean' ? item.clinicallyConfirmed : null;
             if (!coperIds.has(id) || item.clinicallyConfirmed === false) { historical[id] = false; continue; }
             if (item.clinicallyConfirmed !== true) { historical[id] = null; continue; }
@@ -11525,7 +11537,7 @@ function collectPrescriptionsText() {
                 historical[id] = item.onset12Months;
             } else {
                 historical[id] = null;
-                errors.push(id + ': уточните, впервые ли этот феномен появился не менее 12 месяцев назад.');
+                issue(id, 'onset12Months', id + ': уточните, впервые ли этот феномен появился не менее 12 месяцев назад.');
             }
         }
         const cogdis = criterion(cogdisGroups.map(id => ({ id, value: frequency[id] })), 2, periodConfirmed);
@@ -11535,7 +11547,7 @@ function collectPrescriptionsText() {
         if (Object.values(answers).some(value => value === 7)) warnings.push('Постоянная черта (код 7) не учитывается как частотно-положительный базисный симптом.');
         return {
             complete, status: complete ? 'complete' : 'incomplete', answered, required,
-            errors, warnings, cogdis, coper, total: null, max: null, partialTotal: null,
+            errors, validationIssues, warnings, cogdis, coper, total: null, max: null, partialTotal: null,
             algorithmVersion: 'COGDIS/COPER — Schultze-Lutter & Schimmelmann 2014, Tables 1–2',
             fullInstrument: false
         };
@@ -11635,15 +11647,19 @@ function collectPrescriptionsText() {
         const answers = assessment.answers || {};
         const requiredItems = items.filter(item => !item.optional);
         const answered = requiredItems.filter(item => S.validAnswer(item, answers[item.id])).length;
-        const errors = [];
+        const errors = [], validationIssues = [];
+        function metadataIssue(field, message) {
+            errors.push(message);
+            validationIssues.push({ itemId: null, field, message });
+        }
         for (const item of items) {
             const v = answers[item.id];
             if (v !== null && v !== undefined && v !== '' && !S.validAnswer(item, v)) errors.push('Недопустимый ответ: ' + item.id + '.');
         }
         const date = typeof assessment.date === 'string' ? assessment.date : '';
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T12:00:00Z')) || new Date(date + 'T12:00:00Z').toISOString().slice(0, 10) !== date) errors.push('Укажите корректную дату обследования.');
-        if (typeof assessment.period !== 'string' || !assessment.period.trim()) errors.push('Укажите временной интервал обследования.');
-        if (!def.periodEditable && ['interview', 'cssrs-full', 'basic-symptom-criteria'].includes(def.mode) && assessment.period !== def.period) errors.push('Временной интервал не соответствует выбранной редакции интервью.');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date + 'T12:00:00Z')) || new Date(date + 'T12:00:00Z').toISOString().slice(0, 10) !== date) metadataIssue('date', 'Укажите корректную дату обследования.');
+        if (typeof assessment.period !== 'string' || !assessment.period.trim()) metadataIssue('period', 'Укажите временной интервал обследования.');
+        if (!def.periodEditable && ['interview', 'cssrs-full', 'basic-symptom-criteria'].includes(def.mode) && assessment.period !== def.period) metadataIssue('period', 'Временной интервал не соответствует выбранной редакции интервью.');
         if (def.mode === 'cssrs' && !['recent', 'followup'].includes(assessment.form)) errors.push('Выберите официальную форму C-SSRS.');
         if (def.approvedForms && !def.approvedForms.includes(assessment.form)) errors.push('Официальный русский бланк выбранной формы ещё не подключён.');
         let requiresReview = false;
@@ -11662,7 +11678,8 @@ function collectPrescriptionsText() {
         if (def.mode === 'basic-symptom-criteria') {
             const criteria = S.evaluateBasicSymptomCriteria(assessment);
             return { complete: criteria.complete && errors.length === 0, answered: criteria.answered, required: criteria.required,
-                errors: Array.from(new Set([...errors, ...criteria.errors])), requiresReview: false };
+                errors: Array.from(new Set([...errors, ...criteria.errors])),
+                validationIssues: [...validationIssues, ...criteria.validationIssues], requiresReview: false };
         }
         return {
             complete: def.mode !== 'preparation' && requiredItems.length > 0 && answered === requiredItems.length && errors.length === 0,
@@ -11686,6 +11703,8 @@ function collectPrescriptionsText() {
         if (def && def.mode === 'basic-symptom-criteria') {
             const criteria = S.evaluateBasicSymptomCriteria(assessment);
             const metadata = S.validate(assessment);
+            criteria.clinicalWarnings = criteria.warnings.slice();
+            criteria.validationIssues = metadata.validationIssues;
             criteria.complete = criteria.complete && metadata.complete;
             criteria.errors = Array.from(new Set([...(criteria.errors || []), ...metadata.errors]));
             const unassessed = criteria.errors.filter(error => /^Не оценён феномен /.test(error));
@@ -12402,8 +12421,11 @@ function collectPrescriptionsText() {
         }
 
         const metadata = element('div', 'scales-fields');
-        metadata.appendChild(field('Дата оценки', input('date', a.date, value => patch(current => { current.date = value; }))));
+        const date = input('date', a.date, value => patch(current => { current.date = value; }));
+        date.id = 'scales-date-' + activeId;
+        metadata.appendChild(field('Дата оценки', date));
         const period = input('text', a.period || def.period, value => patch(current => { current.period = value; }));
+        period.id = 'scales-period-' + activeId;
         if (!def.periodEditable && def.mode !== 'scores' && def.mode !== 'preparation') {
             period.readOnly = true;
             period.title = 'Временной интервал определяется выбранной официальной формой.';
@@ -12412,6 +12434,7 @@ function collectPrescriptionsText() {
         panel.appendChild(metadata);
         if (def.mode === 'basic-symptom-criteria') {
             const periodConfirmed = element('input'); periodConfirmed.type = 'checkbox';
+            periodConfirmed.id = 'scales-basic-period-confirmation';
             periodConfirmed.checked = (a.details || {}).basicSymptomPeriodConfirmed === true;
             periodConfirmed.addEventListener('change', () => patch(current => { current.details.basicSymptomPeriodConfirmed = periodConfirmed.checked; }));
             panel.appendChild(field(def.periodConfirmationLabel, periodConfirmed));
@@ -12621,7 +12644,10 @@ function collectPrescriptionsText() {
                 assessment.answers[item.id] = value;
             });
             refreshItems(current, definition(current));
-            if (def.mode === 'basic-symptom-criteria') renderBasicOperands(block, item, current, def);
+            if (def.mode === 'basic-symptom-criteria') {
+                renderBasicOperands(block, item, current, def);
+                refreshBasicValidation(current, def);
+            }
         });
         block.appendChild(select);
         const criteria = element('details', 'scales-criteria');
@@ -12678,6 +12704,7 @@ function collectPrescriptionsText() {
                     current[key] = control.value === '' ? null : control.value === 'true';
                 });
                 renderBasicOperands(block, item, current, def);
+                refreshBasicValidation(current, def);
             });
             container.appendChild(field(label, control));
         };
@@ -12759,6 +12786,64 @@ function collectPrescriptionsText() {
         grid.appendChild(cell);
     }
 
+    function refreshBasicValidation(a, def, result) {
+        if (def.mode !== 'basic-symptom-criteria') return;
+        panel.querySelectorAll('.scales-field-error').forEach(node => node.remove());
+        panel.querySelectorAll('[aria-invalid="true"]').forEach(control => {
+            control.removeAttribute('aria-invalid');
+            const describedBy = (control.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && !id.startsWith('scales-error-'));
+            if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
+            else control.removeAttribute('aria-describedby');
+        });
+        const oldSummary = panel.querySelector('#scales-error-summary');
+        if (oldSummary) oldSummary.remove();
+        const issues = (result || S.evaluate(a)).validationIssues || [];
+        const fields = {
+            frequency: 'частота', clinicallyConfirmed: 'клиническое подтверждение', onset12Months: 'давность первого появления',
+            periodConfirmation: 'Оценка частоты за последние три месяца', date: 'Дата оценки', period: 'Временной интервал'
+        };
+        const grouped = new Map();
+        issues.forEach(issue => {
+            const id = issue.field === 'frequency' ? 'scales-answer-' + activeId + '-' + issue.itemId :
+                issue.itemId ? 'scales-basic-' + issue.itemId + '-' + issue.field :
+                issue.field === 'periodConfirmation' ? 'scales-basic-period-confirmation' : 'scales-' + issue.field + '-' + activeId;
+            const control = document.getElementById(id);
+            if (!control || !panel.contains(control)) return;
+            if (!grouped.has(id)) grouped.set(id, { control, issue, messages: [] });
+            grouped.get(id).messages.push(issue.message);
+        });
+        if (!grouped.size) return;
+        const summary = element('div', 'scales-error-summary');
+        summary.id = 'scales-error-summary';
+        summary.appendChild(element('h5', '', 'Нужно заполнить или уточнить: ' + grouped.size));
+        const list = element('ul');
+        grouped.forEach(({ control, issue, messages }, id) => {
+            const hint = element('span', 'scales-field-error', messages.join(' '));
+            hint.id = 'scales-error-' + id;
+            control.setAttribute('aria-invalid', 'true');
+            const describedBy = control.getAttribute('aria-describedby');
+            control.setAttribute('aria-describedby', (describedBy ? describedBy + ' ' : '') + hint.id);
+            const parent = control.parentNode;
+            const next = Array.from(parent.children)[Array.from(parent.children).indexOf(control) + 1];
+            parent.insertBefore(hint, next || null);
+            const entry = element('li');
+            const link = element('a', '', (issue.itemId ? issue.itemId + ' — ' : '') + (fields[issue.field] || issue.field));
+            link.href = '#' + id;
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                const target = document.getElementById(id);
+                if (!target) return;
+                target.focus();
+                if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            });
+            entry.appendChild(link);
+            list.appendChild(entry);
+        });
+        summary.appendChild(list);
+        const target = panel.querySelector('#scales-results');
+        if (target) target.appendChild(summary);
+    }
+
     function refreshResults(a) {
         const target = panel.querySelector('#scales-results');
         if (!target) return;
@@ -12824,7 +12909,8 @@ function collectPrescriptionsText() {
             if (profile.children.length) target.appendChild(profile);
         }
         if (['cssrs', 'cssrs-full', 'basic-symptom-criteria'].includes(def.mode) && result.complete && typeof S.resultText === 'function') target.appendChild(element('p', 'scales-result-explanation', S.resultText(a, result)));
-        (result.warnings || []).forEach(warning => target.appendChild(element('p', 'scales-warning', typeof warning === 'string' ? warning : warning.message || warning.text || 'Требуется внимание врача.')));
+        const warnings = def.mode === 'basic-symptom-criteria' ? result.clinicalWarnings : result.warnings;
+        (warnings || []).forEach(warning => target.appendChild(element('p', 'scales-warning', typeof warning === 'string' ? warning : warning.message || warning.text || 'Требуется внимание врача.')));
         if (result.requiresReview) {
             target.appendChild(button('Подтвердить пересмотр ранее положительных ответов', () => {
                 S.confirmAction('Подтверждаете, что прежние положительные ответы повторно уточнены у пациента и пересмотрены? Изменения сохранятся в истории пересмотра.', () => {
@@ -12838,6 +12924,7 @@ function collectPrescriptionsText() {
         if (a.reportOverride) target.appendChild(element('p', 'scales-note', 'Сохранена ручная редакция текста результатов. После изменения ответов используется обновлённое рассчитанное описание. Независимый комментарий сохраняется.'));
         const snapshot = panel.querySelector('#scales-snapshot');
         if (snapshot) snapshot.disabled = !result.complete || def.mode === 'preparation';
+        refreshBasicValidation(a, def, result);
         refreshHistory(a);
     }
 
