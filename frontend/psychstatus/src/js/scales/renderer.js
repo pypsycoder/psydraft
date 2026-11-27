@@ -13,6 +13,7 @@
     let confirmationId = 0;
     const itemNodes = new Map();
     const comparisonBaselines = new Map();
+    const comparisonDates = new Map();
 
     function element(tag, className, text) {
         const el = document.createElement(tag);
@@ -791,27 +792,48 @@
     function renderComparison(a, history) {
         const container = element('div', 'scales-comparison');
         container.appendChild(element('h4', '', 'Сравнение оценок'));
+        const filter = input('date', comparisonDates.get(a.scaleId), refreshOptions);
+        const clearFilter = button('Все даты', () => {
+            filter.value = '';
+            refreshOptions();
+            filter.focus();
+        });
+        const toolbar = element('div', 'scales-comparison-filter');
+        toolbar.append(field('Поиск по дате оценки', filter), clearFilter);
+        container.appendChild(toolbar);
         const select = element('select');
         const snapshotKey = snapshot => snapshot.snapshotId || snapshot.id + ':' + (snapshot.archivedAt || snapshot.updatedAt || '');
-        history.forEach(snapshot => {
+        function snapshotOption(snapshot) {
             const stamp = snapshot.archivedAt || snapshot.updatedAt;
             const date = stamp ? new Date(stamp) : null;
             const time = date && Number.isFinite(date.getTime()) ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
             const suffix = (snapshot.snapshotId || snapshot.id || '').slice(-6);
             const option = element('option', '', formattedDate(snapshot.date) + (time ? ' · ' + time : '') + (suffix ? ' · ' + suffix : ''));
             option.value = snapshotKey(snapshot);
-            select.appendChild(option);
-        });
-        let key = comparisonBaselines.get(a.scaleId);
-        if (!history.some(snapshot => snapshotKey(snapshot) === key)) {
-            const latest = history.slice().reverse().find(snapshot => snapshot.id !== a.id) || history[history.length - 1];
-            key = snapshotKey(latest);
+            return option;
         }
-        comparisonBaselines.set(a.scaleId, key);
-        select.value = key;
         container.appendChild(field('Сравнить текущую оценку с сохранённой', select));
         const output = element('div', 'scales-comparison-output');
         container.appendChild(output);
+        function refreshOptions() {
+            comparisonDates.set(a.scaleId, filter.value);
+            clearFilter.disabled = !filter.value;
+            const matches = filter.value ? history.filter(snapshot => snapshot.date === filter.value) : history;
+            select.replaceChildren(...matches.map(snapshotOption));
+            select.disabled = matches.length === 0;
+            if (!matches.length) {
+                const empty = element('p', 'scales-note', 'За выбранную дату сохранённых оценок нет.');
+                empty.setAttribute('role', 'status');
+                output.replaceChildren(empty);
+                return;
+            }
+            const remembered = comparisonBaselines.get(a.scaleId);
+            const baseline = matches.find(snapshot => snapshotKey(snapshot) === remembered)
+                || matches.slice().reverse().find(snapshot => snapshot.id !== a.id)
+                || matches[matches.length - 1];
+            select.value = snapshotKey(baseline);
+            updateComparison();
+        }
         function updateComparison() {
             const baseline = history.find(snapshot => snapshotKey(snapshot) === select.value);
             comparisonBaselines.set(a.scaleId, select.value);
@@ -847,7 +869,7 @@
             (comparison.notices || []).forEach(notice => output.appendChild(element('p', 'scales-note', notice)));
         }
         select.addEventListener('change', updateComparison);
-        updateComparison();
+        refreshOptions();
         return container;
     }
 
@@ -858,6 +880,7 @@
         target.replaceChildren(element('summary', '', 'История оценок (' + history.length + ')'));
         target.appendChild(element('p', 'scales-note', 'Сохранённые снимки неизменяемы и относятся к текущему случаю. Новую оценку начинайте отдельной записью.'));
         if (!history.length) return;
+        if (typeof S.compareAssessments === 'function') target.appendChild(renderComparison(a, history));
         const list = element('ol', 'scales-history-list');
         history.slice().reverse().forEach(snapshot => {
             const result = snapshot.results || S.evaluate(snapshot);
@@ -869,10 +892,7 @@
             list.appendChild(entry);
         });
         target.appendChild(list);
-        if (typeof S.compareAssessments === 'function') {
-            target.appendChild(renderComparison(a, history));
-            return;
-        }
+        if (typeof S.compareAssessments === 'function') return;
         const latest = history[history.length - 1];
         const currentResult = S.evaluate(a);
         const previous = latest.results || S.evaluate(latest);
@@ -1181,6 +1201,7 @@
             activeId = null;
             itemNodes.clear();
             comparisonBaselines.clear();
+            comparisonDates.clear();
             panel.replaceChildren(element('p', 'small-note', 'Новый случай. Выберите шкалу, чтобы начать отдельную оценку.'));
             tabs.querySelectorAll('[role="tab"]').forEach((tab, index) => {
                 tab.setAttribute('aria-selected', 'false');

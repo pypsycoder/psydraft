@@ -82,6 +82,8 @@
 .scales-delta { font-size: 13px; margin: 8px 0; color: #4b5e72; }
 .scales-comparison { border-top: 1px solid var(--border-card); padding-top: 14px; margin-top: 14px; }
 .scales-comparison h4 { font-size: 16px; margin: 0 0 10px; }
+.scales-comparison-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 12px; }
+.scales-comparison-filter button { margin: 0; }
 .scales-comparison-table-wrap { overflow-x: auto; margin: 12px 0; }
 .scales-comparison-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .scales-comparison-table caption { text-align: left; color: var(--text-secondary); margin-bottom: 8px; }

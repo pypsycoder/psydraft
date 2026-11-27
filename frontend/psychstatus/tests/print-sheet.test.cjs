@@ -182,6 +182,37 @@ test('comparison shows incompatibility reasons and C-SSRS categories without num
     assert.doesNotMatch(comparison.querySelector('table').textContent, /Суммарный балл/);
 });
 
+test('comparison filters snapshots by assessment date, updates the baseline and clears an empty search', () => {
+    const app = setup();
+    const current = complete(app.S, 'bnss', 2);
+    const snapshots = [1, 2, 3].map((score, i) => ({
+        ...complete(app.S, 'bnss', score), snapshotId: 'snapshot-' + i,
+        date: i < 2 ? '2026-10-18' : '2026-10-19', archivedAt: '2026-10-20T09:00:00Z'
+    }));
+    const history = openHistory(app, current, snapshots);
+    const comparison = () => history().querySelector('.scales-comparison');
+    const filter = () => comparison().querySelector('input');
+    const select = () => comparison().querySelector('select');
+    filter().value = '2026-10-18'; filter().dispatch('input');
+    assert.deepEqual(select().children.map(node => node.value), ['snapshot-0', 'snapshot-1']);
+    select().value = 'snapshot-0'; select().dispatch('change');
+    assert.match(comparison().querySelector('table').textContent, /\+13/);
+    const answer = app.document.getElementById('scales-answer-bnss-B1');
+    answer.value = '3'; answer.dispatch('change');
+    assert.equal(filter().value, '2026-10-18');
+    assert.equal(select().value, 'snapshot-0');
+    assert.match(comparison().querySelector('table').textContent, /\+14/);
+    filter().value = '2026-10-20'; filter().dispatch('input');
+    assert.ok(select().disabled);
+    assert.equal(comparison().querySelector('table'), null);
+    assert.match(comparison().textContent, /За выбранную дату сохранённых оценок нет/);
+    comparison().querySelector('button').click();
+    assert.equal(filter().value, '');
+    assert.equal(select().children.length, 3);
+    assert.equal(select().value, 'snapshot-0');
+    assert.ok(comparison().querySelector('table'));
+});
+
 function draftEditor(scaleId) {
     const app = setup();
     const state = { caseId: 'draft-test', scales: { assessments: {}, history: [] } };
