@@ -56,6 +56,9 @@ test('JSON export names use the assessment date and the local time of its saved 
 test('SPI-A completeness hints sit beside their fields while the summary links focus the exact missing answers', () => {
     const { S, document, panel } = openCriteria();
     const links = () => panel.querySelector('#scales-error-summary').querySelectorAll('a');
+    const comments = panel.querySelector('.scales-comments');
+    const editIndex = comments.children.indexOf(comments.querySelector('.scales-report-edit'));
+    assert.equal(comments.children[editIndex + 1], panel.querySelector('#scales-error-summary'));
     assert.equal(links().length, 29);
     assert.equal(panel.querySelector('#scales-results').querySelectorAll('.scales-warning').length, 0);
     const frequency = document.getElementById('scales-answer-spi-a-B1');

@@ -693,8 +693,8 @@
             list.appendChild(entry);
         });
         summary.appendChild(list);
-        const target = panel.querySelector('#scales-results');
-        if (target) target.appendChild(summary);
+        const comments = panel.querySelector('.scales-comments');
+        if (comments) comments.appendChild(summary);
     }
 
     function refreshResults(a) {
