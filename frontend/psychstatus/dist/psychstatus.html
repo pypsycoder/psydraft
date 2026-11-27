@@ -1899,6 +1899,10 @@ button:active {
 .scales-meta a { color: #0064cd; }
 .scales-notice { background: #fff8e8; border: 1px solid #e8cb82; border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 14px; color: #634c13; }
 .scales-fields { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(200px, 2fr); gap: 12px; margin: 14px 0; }
+.scales-assessment-meta { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.scales-date-row { display: flex; align-items: center; gap: 10px; }
+.scales-date-row > label { flex: 1; min-width: 0; }
+.scales-date-row > button { margin: 0; padding: 9px 12px; font-size: 14px; }
 .scales-module label { font-size: 14px; margin-top: 0; }
 .scales-module input[type="date"] { width: 100%; box-sizing: border-box; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--border-input); border-radius: 10px; font: inherit; background: white; }
 .scales-module textarea { min-height: 68px; font-size: 15px; }
@@ -1943,8 +1947,8 @@ button:active {
 .scales-field-error { display: block; color: #8a2920; font-size: 13px; font-weight: 400; line-height: 1.5; margin: 6px 0; }
 .scales-module [aria-invalid="true"] { border-color: #bd6558; }
 .scales-error-summary { margin-top: 14px; font-size: 14px; }
-.scales-error-summary h5 { margin: 0 0 8px; font-size: 14px; }
-.scales-error-summary ul { margin: 0; padding-left: 22px; }
+.scales-error-summary > summary { cursor: pointer; font-weight: 600; }
+.scales-error-summary ul { margin: 8px 0 0; padding-left: 22px; }
 .scales-error-summary li { margin: 4px 0; }
 .scales-error-summary a { color: #1764a8; text-decoration: underline; }
 .scales-error-summary a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
@@ -12451,10 +12455,23 @@ function collectPrescriptionsText() {
             panel.appendChild(field('Форма C-SSRS', variant));
         }
 
-        const metadata = element('div', 'scales-fields');
+        const metadata = element('div', 'scales-fields scales-assessment-meta');
+        const dateRow = element('div', 'scales-date-row');
+        dateRow.appendChild(button('Новая оценка', () => {
+            const current = S.store.get(activeId);
+            const wasComplete = S.evaluate(current).complete;
+            const startNew = () => {
+                S.store.newAssessment(activeId);
+                render();
+                message(wasComplete ? 'Открыта новая оценка. Завершённая предыдущая оценка сохранена в истории.' : 'Открыта новая оценка. Предыдущий незавершённый черновик очищен.');
+            };
+            if (!wasComplete && hasDraftData(current, def)) S.confirmAction('Начать новую оценку? Незавершённые ответы и заметки текущей шкалы будут очищены и не сохранятся в истории.', startNew);
+            else startNew();
+        }));
         const date = input('date', a.date, value => patch(current => { current.date = value; }));
         date.id = 'scales-date-' + activeId;
-        metadata.appendChild(field('Дата оценки', date));
+        dateRow.appendChild(field('Дата оценки', date));
+        metadata.appendChild(dateRow);
         const period = input('text', a.period || def.period, value => patch(current => { current.period = value; }));
         period.id = 'scales-period-' + activeId;
         if (!def.periodEditable && def.mode !== 'scores' && def.mode !== 'preparation') {
@@ -12527,17 +12544,6 @@ function collectPrescriptionsText() {
             refreshHistory(S.store.get(activeId));
             message(saved ? 'Неизменяемый снимок сохранён в истории этого случая.' : 'Снимок уже сохранён или оценка ещё не завершена.');
         }, 'scales-snapshot'));
-        actions.appendChild(button('Новая оценка', () => {
-            const current = S.store.get(activeId);
-            const wasComplete = S.evaluate(current).complete;
-            const startNew = () => {
-                S.store.newAssessment(activeId);
-                render();
-                message(wasComplete ? 'Открыта новая оценка. Завершённая предыдущая оценка сохранена в истории.' : 'Открыта новая оценка. Предыдущий незавершённый черновик очищен.');
-            };
-            if (!wasComplete && hasDraftData(current, def)) S.confirmAction('Начать новую оценку? Незавершённые ответы и заметки текущей шкалы будут очищены и не сохранятся в истории.', startNew);
-            else startNew();
-        }));
         actions.appendChild(button('Распечатать', printAssessment));
         actions.appendChild(button('Экспорт JSON', exportAssessment));
         const reset = button('Сбросить шкалу', () => {
@@ -12826,9 +12832,12 @@ function collectPrescriptionsText() {
             if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
             else control.removeAttribute('aria-describedby');
         });
-        const oldSummary = panel.querySelector('#scales-error-summary');
-        if (oldSummary) oldSummary.remove();
+        let summary = panel.querySelector('#scales-error-summary');
         const issues = (result || S.evaluate(a)).validationIssues || [];
+        if (!issues.length) {
+            if (summary) summary.remove();
+            return;
+        }
         const fields = {
             frequency: 'частота', clinicallyConfirmed: 'клиническое подтверждение', onset12Months: 'давность первого появления',
             periodConfirmation: 'Оценка частоты за последние три месяца', date: 'Дата оценки', period: 'Временной интервал'
@@ -12844,10 +12853,15 @@ function collectPrescriptionsText() {
             grouped.get(id).messages.push(issue.message);
         });
         if (!grouped.size) return;
-        const summary = element('div', 'scales-error-summary');
-        summary.id = 'scales-error-summary';
-        summary.appendChild(element('h5', '', 'Нужно заполнить или уточнить: ' + grouped.size));
-        const list = element('ul');
+        if (!summary) {
+            summary = element('details', 'scales-error-summary');
+            summary.id = 'scales-error-summary';
+            summary.append(element('summary'), element('ul'));
+            panel.querySelector('.scales-comments').appendChild(summary);
+        }
+        summary.querySelector('summary').textContent = 'Нужно заполнить или уточнить: ' + grouped.size;
+        const list = summary.querySelector('ul');
+        list.replaceChildren();
         grouped.forEach(({ control, issue, messages }, id) => {
             const hint = element('span', 'scales-field-error', messages.join(' '));
             hint.id = 'scales-error-' + id;
@@ -12870,9 +12884,6 @@ function collectPrescriptionsText() {
             entry.appendChild(link);
             list.appendChild(entry);
         });
-        summary.appendChild(list);
-        const comments = panel.querySelector('.scales-comments');
-        if (comments) comments.appendChild(summary);
     }
 
     function refreshResults(a) {

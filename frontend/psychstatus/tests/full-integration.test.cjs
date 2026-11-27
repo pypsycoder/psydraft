@@ -58,7 +58,12 @@ test('SPI-A completeness hints sit beside their fields while the summary links f
     const links = () => panel.querySelector('#scales-error-summary').querySelectorAll('a');
     const comments = panel.querySelector('.scales-comments');
     const editIndex = comments.children.indexOf(comments.querySelector('.scales-report-edit'));
-    assert.equal(comments.children[editIndex + 1], panel.querySelector('#scales-error-summary'));
+    const disclosure = panel.querySelector('#scales-error-summary');
+    assert.equal(comments.children[editIndex + 1], disclosure);
+    assert.equal(disclosure.tagName, 'DETAILS');
+    assert.ok(!disclosure.open);
+    assert.equal(disclosure.querySelector('summary').textContent, 'Нужно заполнить или уточнить: 29');
+    disclosure.open = true;
     assert.equal(links().length, 29);
     assert.equal(panel.querySelector('#scales-results').querySelectorAll('.scales-warning').length, 0);
     const frequency = document.getElementById('scales-answer-spi-a-B1');
@@ -78,6 +83,8 @@ test('SPI-A completeness hints sit beside their fields while the summary links f
     period.checked = true; period.dispatch('change');
     assert.equal(period.getAttribute('aria-invalid'), null);
     assert.equal(links().length, 28);
+    assert.equal(panel.querySelector('#scales-error-summary').open, true);
+    assert.equal(disclosure.querySelector('summary').textContent, 'Нужно заполнить или уточнить: 28');
     for (const code of [8, 9]) {
         frequency.value = String(code); frequency.dispatch('change');
         assert.match(document.getElementById(frequency.getAttribute('aria-describedby')).textContent, new RegExp('код ' + code));

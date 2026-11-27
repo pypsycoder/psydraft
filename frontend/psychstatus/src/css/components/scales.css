@@ -17,6 +17,10 @@
 .scales-meta a { color: #0064cd; }
 .scales-notice { background: #fff8e8; border: 1px solid #e8cb82; border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 14px; color: #634c13; }
 .scales-fields { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(200px, 2fr); gap: 12px; margin: 14px 0; }
+.scales-assessment-meta { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.scales-date-row { display: flex; align-items: center; gap: 10px; }
+.scales-date-row > label { flex: 1; min-width: 0; }
+.scales-date-row > button { margin: 0; padding: 9px 12px; font-size: 14px; }
 .scales-module label { font-size: 14px; margin-top: 0; }
 .scales-module input[type="date"] { width: 100%; box-sizing: border-box; padding: 9px 10px; margin-top: 6px; border: 1px solid var(--border-input); border-radius: 10px; font: inherit; background: white; }
 .scales-module textarea { min-height: 68px; font-size: 15px; }
@@ -61,8 +65,8 @@
 .scales-field-error { display: block; color: #8a2920; font-size: 13px; font-weight: 400; line-height: 1.5; margin: 6px 0; }
 .scales-module [aria-invalid="true"] { border-color: #bd6558; }
 .scales-error-summary { margin-top: 14px; font-size: 14px; }
-.scales-error-summary h5 { margin: 0 0 8px; font-size: 14px; }
-.scales-error-summary ul { margin: 0; padding-left: 22px; }
+.scales-error-summary > summary { cursor: pointer; font-weight: 600; }
+.scales-error-summary ul { margin: 8px 0 0; padding-left: 22px; }
 .scales-error-summary li { margin: 4px 0; }
 .scales-error-summary a { color: #1764a8; text-decoration: underline; }
 .scales-error-summary a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }

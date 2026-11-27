@@ -273,10 +273,23 @@
             panel.appendChild(field('Форма C-SSRS', variant));
         }
 
-        const metadata = element('div', 'scales-fields');
+        const metadata = element('div', 'scales-fields scales-assessment-meta');
+        const dateRow = element('div', 'scales-date-row');
+        dateRow.appendChild(button('Новая оценка', () => {
+            const current = S.store.get(activeId);
+            const wasComplete = S.evaluate(current).complete;
+            const startNew = () => {
+                S.store.newAssessment(activeId);
+                render();
+                message(wasComplete ? 'Открыта новая оценка. Завершённая предыдущая оценка сохранена в истории.' : 'Открыта новая оценка. Предыдущий незавершённый черновик очищен.');
+            };
+            if (!wasComplete && hasDraftData(current, def)) S.confirmAction('Начать новую оценку? Незавершённые ответы и заметки текущей шкалы будут очищены и не сохранятся в истории.', startNew);
+            else startNew();
+        }));
         const date = input('date', a.date, value => patch(current => { current.date = value; }));
         date.id = 'scales-date-' + activeId;
-        metadata.appendChild(field('Дата оценки', date));
+        dateRow.appendChild(field('Дата оценки', date));
+        metadata.appendChild(dateRow);
         const period = input('text', a.period || def.period, value => patch(current => { current.period = value; }));
         period.id = 'scales-period-' + activeId;
         if (!def.periodEditable && def.mode !== 'scores' && def.mode !== 'preparation') {
@@ -349,17 +362,6 @@
             refreshHistory(S.store.get(activeId));
             message(saved ? 'Неизменяемый снимок сохранён в истории этого случая.' : 'Снимок уже сохранён или оценка ещё не завершена.');
         }, 'scales-snapshot'));
-        actions.appendChild(button('Новая оценка', () => {
-            const current = S.store.get(activeId);
-            const wasComplete = S.evaluate(current).complete;
-            const startNew = () => {
-                S.store.newAssessment(activeId);
-                render();
-                message(wasComplete ? 'Открыта новая оценка. Завершённая предыдущая оценка сохранена в истории.' : 'Открыта новая оценка. Предыдущий незавершённый черновик очищен.');
-            };
-            if (!wasComplete && hasDraftData(current, def)) S.confirmAction('Начать новую оценку? Незавершённые ответы и заметки текущей шкалы будут очищены и не сохранятся в истории.', startNew);
-            else startNew();
-        }));
         actions.appendChild(button('Распечатать', printAssessment));
         actions.appendChild(button('Экспорт JSON', exportAssessment));
         const reset = button('Сбросить шкалу', () => {
@@ -648,9 +650,12 @@
             if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
             else control.removeAttribute('aria-describedby');
         });
-        const oldSummary = panel.querySelector('#scales-error-summary');
-        if (oldSummary) oldSummary.remove();
+        let summary = panel.querySelector('#scales-error-summary');
         const issues = (result || S.evaluate(a)).validationIssues || [];
+        if (!issues.length) {
+            if (summary) summary.remove();
+            return;
+        }
         const fields = {
             frequency: 'частота', clinicallyConfirmed: 'клиническое подтверждение', onset12Months: 'давность первого появления',
             periodConfirmation: 'Оценка частоты за последние три месяца', date: 'Дата оценки', period: 'Временной интервал'
@@ -666,10 +671,15 @@
             grouped.get(id).messages.push(issue.message);
         });
         if (!grouped.size) return;
-        const summary = element('div', 'scales-error-summary');
-        summary.id = 'scales-error-summary';
-        summary.appendChild(element('h5', '', 'Нужно заполнить или уточнить: ' + grouped.size));
-        const list = element('ul');
+        if (!summary) {
+            summary = element('details', 'scales-error-summary');
+            summary.id = 'scales-error-summary';
+            summary.append(element('summary'), element('ul'));
+            panel.querySelector('.scales-comments').appendChild(summary);
+        }
+        summary.querySelector('summary').textContent = 'Нужно заполнить или уточнить: ' + grouped.size;
+        const list = summary.querySelector('ul');
+        list.replaceChildren();
         grouped.forEach(({ control, issue, messages }, id) => {
             const hint = element('span', 'scales-field-error', messages.join(' '));
             hint.id = 'scales-error-' + id;
@@ -692,9 +702,6 @@
             entry.appendChild(link);
             list.appendChild(entry);
         });
-        summary.appendChild(list);
-        const comments = panel.querySelector('.scales-comments');
-        if (comments) comments.appendChild(summary);
     }
 
     function refreshResults(a) {
