@@ -288,7 +288,9 @@
         }));
         const date = input('date', a.date, value => patch(current => { current.date = value; }));
         date.id = 'scales-date-' + activeId;
-        dateRow.appendChild(field('Дата оценки', date));
+        const dateLabel = element('label', '', 'Дата оценки');
+        dateLabel.htmlFor = date.id;
+        dateRow.append(dateLabel, date);
         metadata.appendChild(dateRow);
         const period = input('text', a.period || def.period, value => patch(current => { current.period = value; }));
         period.id = 'scales-period-' + activeId;
