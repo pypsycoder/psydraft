@@ -1880,7 +1880,9 @@ button:active {
     border-radius: 8px;
 }
 
-    .scales-module { padding: 20px; }
+    #section-scales > summary { cursor: pointer; }
+#scales-heading { display: inline; font: inherit; margin: 0; }
+.scales-module { padding: 20px; }
 .scales-intro { margin: 0 0 16px; color: var(--text-secondary); font-size: 14px; }
 .scales-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border-card); padding-bottom: 12px; margin-bottom: 20px; }
 .scales-tabs [role="tab"] { flex: 1 1 72px; margin: 0; padding: 10px 12px; border-radius: 10px; background: #f1f3f7; color: #384252; box-shadow: none; font-weight: 650; border: 1px solid transparent; }
@@ -3360,8 +3362,8 @@ button:active {
 </div>
 
 
-      <section class="section" id="section-scales" aria-labelledby="scales-heading">
-    <h2 class="section-title" id="scales-heading">📐 Клинические шкалы</h2>
+      <details class="section" id="section-scales">
+    <summary class="section-heading"><h2 id="scales-heading">📐 Клинические шкалы</h2></summary>
     <div class="section-card scales-module">
         <p class="scales-intro">Структурированная регистрация и подсчёт результатов обследования. Интерпретация и клинические решения остаются за врачом.</p>
         <div class="scales-tabs" id="scales-tabs" role="tablist" aria-label="Клинические шкалы"></div>
@@ -3370,7 +3372,7 @@ button:active {
         </div>
         <p id="scales-action-status" class="scales-action-status" role="status" aria-live="polite"></p>
     </div>
-</section>
+</details>
 
 
       <!-- Диагноз, рекомендации, назначения, результат -->
@@ -12179,11 +12181,9 @@ function collectPrescriptionsText() {
     const S = window.PsyScales;
     if (!S) return;
     let activeId = null;
-    let opened = false;
     let initialized = false;
     let panel;
     let tabs;
-    let observer;
     let closeConfirmation = null;
     let closePrintPreview = null;
     let confirmationId = 0;
@@ -12363,8 +12363,6 @@ function collectPrescriptionsText() {
 
     function activate(id, focusTab) {
         activeId = id;
-        opened = true;
-        if (observer) observer.disconnect();
         Array.from(tabs.querySelectorAll('[role="tab"]')).forEach(tab => {
             const selected = tab.dataset.scale === id;
             tab.setAttribute('aria-selected', String(selected));
@@ -13364,16 +13362,18 @@ function collectPrescriptionsText() {
             });
             tabs.appendChild(tab);
         });
-        const open = () => { if (!opened && ids.length) activate(ids[0], false); };
-        document.querySelectorAll('a[href="#section-scales"]').forEach(link => link.addEventListener('click', open));
-        if ('IntersectionObserver' in window) {
-            observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) open(); }, { threshold: 0.05 });
-            observer.observe(document.getElementById('section-scales'));
+        const section = document.getElementById('section-scales');
+        if (section) {
+            section.addEventListener('toggle', () => {
+                if (section.open && !activeId && ids.length) activate(ids[0], false);
+            });
+            const openSection = () => { section.open = true; };
+            document.querySelectorAll('a[href="#section-scales"]').forEach(link => link.addEventListener('click', openSection));
+            if (window.location.hash === '#section-scales') openSection();
         }
-        if (window.location.hash === '#section-scales') open();
         document.addEventListener('psydraft:case-reset', () => {
             if (closePrintPreview) closePrintPreview();
-            opened = false;
+            if (section) section.open = false;
             activeId = null;
             itemNodes.clear();
             comparisonBaselines.clear();

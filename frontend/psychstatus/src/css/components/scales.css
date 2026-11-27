@@ -1,3 +1,5 @@
+#section-scales > summary { cursor: pointer; }
+#scales-heading { display: inline; font: inherit; margin: 0; }
 .scales-module { padding: 20px; }
 .scales-intro { margin: 0 0 16px; color: var(--text-secondary); font-size: 14px; }
 .scales-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border-card); padding-bottom: 12px; margin-bottom: 20px; }

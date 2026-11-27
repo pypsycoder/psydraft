@@ -3,11 +3,9 @@
     const S = window.PsyScales;
     if (!S) return;
     let activeId = null;
-    let opened = false;
     let initialized = false;
     let panel;
     let tabs;
-    let observer;
     let closeConfirmation = null;
     let closePrintPreview = null;
     let confirmationId = 0;
@@ -187,8 +185,6 @@
 
     function activate(id, focusTab) {
         activeId = id;
-        opened = true;
-        if (observer) observer.disconnect();
         Array.from(tabs.querySelectorAll('[role="tab"]')).forEach(tab => {
             const selected = tab.dataset.scale === id;
             tab.setAttribute('aria-selected', String(selected));
@@ -1188,16 +1184,18 @@
             });
             tabs.appendChild(tab);
         });
-        const open = () => { if (!opened && ids.length) activate(ids[0], false); };
-        document.querySelectorAll('a[href="#section-scales"]').forEach(link => link.addEventListener('click', open));
-        if ('IntersectionObserver' in window) {
-            observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) open(); }, { threshold: 0.05 });
-            observer.observe(document.getElementById('section-scales'));
+        const section = document.getElementById('section-scales');
+        if (section) {
+            section.addEventListener('toggle', () => {
+                if (section.open && !activeId && ids.length) activate(ids[0], false);
+            });
+            const openSection = () => { section.open = true; };
+            document.querySelectorAll('a[href="#section-scales"]').forEach(link => link.addEventListener('click', openSection));
+            if (window.location.hash === '#section-scales') openSection();
         }
-        if (window.location.hash === '#section-scales') open();
         document.addEventListener('psydraft:case-reset', () => {
             if (closePrintPreview) closePrintPreview();
-            opened = false;
+            if (section) section.open = false;
             activeId = null;
             itemNodes.clear();
             comparisonBaselines.clear();
