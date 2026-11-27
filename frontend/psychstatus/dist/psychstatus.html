@@ -13065,7 +13065,13 @@ function collectPrescriptionsText() {
         const url = URL.createObjectURL(blob);
         const link = element('a');
         link.href = url;
-        link.download = 'PSYDRAFT-' + def.name.replace(/[^a-z0-9-]/gi, '') + '-' + (a.date || 'assessment') + '.json';
+        const edited = new Date(Date.parse(a.updatedAt));
+        let timeSuffix = '';
+        if (Number.isFinite(edited.getTime())) {
+            const time = [edited.getHours(), edited.getMinutes(), edited.getSeconds()];
+            timeSuffix = '_' + time.map(part => String(part).padStart(2, '0')).join('-');
+        }
+        link.download = 'PSYDRAFT-' + def.name.replace(/[^a-z0-9-]/gi, '') + '-' + (a.date || 'assessment') + timeSuffix + '.json';
         document.body.appendChild(link);
         link.click();
         link.remove();

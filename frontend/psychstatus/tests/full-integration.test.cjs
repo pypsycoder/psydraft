@@ -39,6 +39,20 @@ function openCriteria(filled = false) {
     return { ...app, panel };
 }
 
+test('JSON export names use the assessment date and the local time of its saved edit', () => {
+    const { S, document, panel } = openCriteria();
+    const assessment = S.store.get('spi-a');
+    assessment.date = '2026-11-24';
+    assessment.updatedAt = new Date(2026, 10, 27, 9, 5, 3).toISOString();
+    const download = panel.querySelectorAll('button').find(button => button.textContent === 'Экспорт JSON');
+    download.click();
+    download.click();
+    assert.deepEqual(document.downloads.map(file => file.name), Array(2).fill('PSYDRAFT-SPI-A-2026-11-24_09-05-03.json'));
+    assessment.updatedAt = '';
+    download.click();
+    assert.equal(document.downloads[2].name, 'PSYDRAFT-SPI-A-2026-11-24.json');
+});
+
 test('SPI-A completeness hints sit beside their fields while the summary links focus the exact missing answers', () => {
     const { S, document, panel } = openCriteria();
     const links = () => panel.querySelector('#scales-error-summary').querySelectorAll('a');
