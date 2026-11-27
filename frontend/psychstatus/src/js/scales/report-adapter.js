@@ -37,7 +37,37 @@
         return value.slice(8, 10) + '.' + value.slice(5, 7) + '.' + value.slice(0, 4);
     }
 
+    function basicSymptomReportHTML(assessment, result, definition) {
+        const lines = [];
+        const operands = assessment.details.basicSymptoms || {};
+        for (const item of definition.items) {
+            const rating = assessment.answers[item.id];
+            if (rating === 0) continue;
+            const anchor = definition.anchors.find(entry => entry.value === rating);
+            let line = item.label + ' (' + item.id + ') — ' + anchor.label.toLocaleLowerCase('ru') + '.';
+            if (rating >= 3 && rating <= 6) {
+                const details = operands[item.id];
+                if (details.clinicallyConfirmed) {
+                    line += ' Соответствие определению клинически подтверждено';
+                    if (item.group !== 'cogdis-only') {
+                        line += details.onset12Months ? ', первое появление не менее 12 месяцев назад' : ', первое появление менее 12 месяцев назад';
+                    }
+                    line += '.';
+                } else {
+                    line += ' Клиническое соответствие определению не подтверждено.';
+                }
+            }
+            lines.push(line);
+        }
+        if (!lines.length) lines.push('По всем ' + definition.items.length + ' пунктам отмечено отсутствие феноменов.');
+        lines.push(S.resultText(assessment, result));
+        const esc = S.escapeHTML;
+        return normalizedHTML('<strong>' + esc(definition.name) + ' · критериальная оценка COGDIS/COPER</strong> (' +
+            esc(dateLabel(assessment.date)) + '). ' + esc(assessment.period) + '.<br>' + lines.map(esc).join('<br>'));
+    }
+
     function generatedHTML(assessment, result, definition) {
+        if (definition.mode === 'basic-symptom-criteria') return basicSymptomReportHTML(assessment, result, definition);
         const esc = S.escapeHTML;
         let html = '<strong>' + esc(definition.name) + '</strong> (' + esc(dateLabel(assessment.date)) +
             '; период: ' + esc(assessment.period) + '). ' + esc(S.resultText(assessment, result));

@@ -15,8 +15,8 @@
         if (!result.complete) return 'Недостаточно данных';
         const def = S.getDefinition(assessment.scaleId, assessment);
         if (def.mode === 'basic-symptom-criteria') {
-            return 'Критериальная оценка базисных симптомов за последние три месяца: COGDIS — ' + (result.cogdis.value ? 'критерии выполнены' : 'критерии не выполнены') +
-                '; COPER — ' + (result.coper.value ? 'критерии выполнены' : 'критерии не выполнены') + '. Это критерии базисных симптомов, а не полное интервью SPI-A и не диагноз.';
+            return 'COGDIS — ' + (result.cogdis.value ? 'критерии выполнены' : 'критерии не выполнены') +
+                '. COPER — ' + (result.coper.value ? 'критерии выполнены' : 'критерии не выполнены') + '.';
         }
         if (assessment.scaleId === 'sops') return Object.values(result.subscales).map(g => g.label + ' — ' + g.value + '/' + g.max).join('; ') + '.';
         if (assessment.scaleId === 'cssrs') {

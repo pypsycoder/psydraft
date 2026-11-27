@@ -99,6 +99,42 @@ function complete(S, id, caseId, score = 0) {
     return assessment;
 }
 
+test('SPI-A consultation describes selected phenomena, their applicable details and both criteria after reload', () => {
+    const app = setup(undefined, { full: true }); app.api.init();
+    const a = app.S.store.get('spi-a');
+    Object.keys(a.answers).forEach(id => { a.answers[id] = 0; });
+    Object.assign(a.answers, { B1: 2, C2: 4, C3: 3, D3: 7, 'O4.1': 5, 'O4.2': 6 });
+    a.details.basicSymptomPeriodConfirmed = true;
+    a.details.basicSymptoms = {
+        B1: { clinicallyConfirmed: true }, C2: { clinicallyConfirmed: true, onset12Months: true },
+        C3: { clinicallyConfirmed: false, onset12Months: true },
+        'O4.1': { clinicallyConfirmed: true, onset12Months: false }, 'O4.2': { clinicallyConfirmed: true, onset12Months: true }
+    };
+    app.api.save();
+    const restored = setup(app.saved.get('psydraft.case.v1'), { full: true }); restored.api.init();
+    // Check the actual visible consultation, excluding the serialized answers in HTML attributes.
+    const report = () => restored.S.buildReportHTML().replace(/<[^>]+>/g, '\n');
+    const text = report();
+    const row = label => text.split('\n').find(line => line.includes(label)) || '';
+    assert.match(row('Невозможность распределить внимание'), /примерно раз в месяц/);
+    assert.doesNotMatch(row('Невозможность распределить внимание'), /подтвержд/);
+    assert.match(row('Вмешательство посторонних мыслей'), /несколько раз в неделю.*клинически подтверждено.*не менее 12 месяцев назад/i);
+    assert.match(row('Субъективные остановки мыслей'), /соответствие определению не подтверждено/);
+    assert.doesNotMatch(row('Субъективные остановки мыслей'), /12 месяцев/);
+    assert.match(row('Субъективный наплыв мыслей'), /постоянная черта/i);
+    assert.match(row('Предметы воспринимаются чрезмерно близкими или далёкими'), /первое появление менее 12 месяцев назад/);
+    assert.match(row('Искажение формы предметов'), /первое появление не менее 12 месяцев назад/);
+    assert.doesNotMatch(text, /Трудности абстрактного мышления/);
+    assert.match(text, /COGDIS — критерии не выполнены/);
+    assert.match(text, /COPER — критерии выполнены/);
+    const current = restored.S.store.get('spi-a');
+    Object.keys(current.answers).forEach(id => { current.answers[id] = 0; });
+    assert.match(report(), /По всем 28 пунктам отмечено отсутствие феноменов/);
+    assert.doesNotMatch(report(), /Вмешательство посторонних мыслей/);
+    current.answers.C2 = 8;
+    assert.equal(report(), '');
+});
+
 test('one shared storage record restores fields, editor, prescriptions, recommendations and incomplete scales', () => {
     const first = setup();
     first.api.init();
